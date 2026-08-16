@@ -1,0 +1,185 @@
+
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>OTF Preview</title>
+<link rel="icon" href="https://keni-77.github.io/icon.ico">
+<style>
+  :root{
+    --preview-font: "UserLoadedFont", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  }
+  body{font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP"; margin:24px; color:#111;}
+  .container{max-width:980px; margin:0 auto; display:grid; gap:16px;}
+  .controls{display:flex; gap:12px; flex-wrap:wrap; align-items:center;}
+  .controls > *{min-width:120px;}
+  textarea{width:100%; min-height:140px; padding:12px; font-size:16px; box-sizing:border-box; resize:vertical;}
+  .preview{
+    border:1px solid #ddd; padding:20px; min-height:160px; background:#fff;
+    font-family:var(--preview-font); white-space:pre-wrap; word-break:break-word;
+    transition:all .12s linear;
+  }
+  label{font-size:13px; color:#444;}
+  .small{font-size:13px; color:#666;}
+  .row{display:flex; gap:8px; align-items:center;}
+  input[type="range"]{width:160px;}
+  .meta{display:flex; gap:12px; align-items:center; flex-wrap:wrap;}
+  .hint{font-size:13px; color:#666;}
+</style>
+</head>
+<body>
+  <main class="container">
+    <h1>OTFプレビュー</h1>
+
+    <div class="controls">
+      <div>
+        <label class="small">Load OTF</label><br>
+        <input id="fontFile" type="file" accept=".otf,.ttf" />
+      </div>
+
+      <div>
+        <label class="small">Font name (任意)</label><br>
+        <input id="fontName" type="text" placeholder="例: MyFont" />
+      </div>
+
+      <div>
+        <label class="small">サイズ</label><br>
+        <div class="row">
+          <input id="fontSize" type="range" min="12" max="120" value="36" />
+          <span id="fontSizeVal">36px</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="small">字間 (letter-spacing)</label><br>
+        <div class="row">
+          <input id="letterSpacing" type="range" min="-0.1" max="1.0" step="0.01" value="0" />
+          <span id="letterSpacingVal">0em</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="small">行間 (line-height)</label><br>
+        <div class="row">
+          <input id="lineHeight" type="range" min="1" max="2.5" step="0.05" value="1.4" />
+          <span id="lineHeightVal">1.4</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="small">色</label><br>
+        <input id="fontColor" type="color" value="#111111" />
+      </div>
+    </div>
+
+    <div>
+      <label class="small">テキスト</label>
+      <textarea id="inputText" placeholder="ここに文字を入力するとプレビューが更新されます。日本語もOK。">こんにちは、OTFフォントのプレビューです。</textarea>
+    </div>
+
+    <div>
+      <label class="small">プレビュー</label>
+      <div id="preview" class="preview" contenteditable="false"></div>
+      <p class="hint">※フォントを読み込んだら、必要に応じて「Font name」を入力して Enter を押すとその名前で登録されます。</p>
+    </div>
+  </main>
+
+<script>
+(async () => {
+  const fontFile = document.getElementById('fontFile');
+  const fontNameInput = document.getElementById('fontName');
+  const inputText = document.getElementById('inputText');
+  const preview = document.getElementById('preview');
+  const fontSize = document.getElementById('fontSize');
+  const fontSizeVal = document.getElementById('fontSizeVal');
+  const letterSpacing = document.getElementById('letterSpacing');
+  const letterSpacingVal = document.getElementById('letterSpacingVal');
+  const lineHeight = document.getElementById('lineHeight');
+  const lineHeightVal = document.getElementById('lineHeightVal');
+  const fontColor = document.getElementById('fontColor');
+
+  // 初期表示
+  preview.textContent = inputText.value;
+  preview.style.fontSize = fontSize.value + 'px';
+  preview.style.letterSpacing = letterSpacing.value + 'em';
+  preview.style.lineHeight = lineHeight.value;
+  preview.style.color = fontColor.value;
+
+  // UI更新ハンドラ
+  inputText.addEventListener('input', () => preview.textContent = inputText.value);
+  fontSize.addEventListener('input', () => {
+    fontSizeVal.textContent = fontSize.value + 'px';
+    preview.style.fontSize = fontSize.value + 'px';
+  });
+  letterSpacing.addEventListener('input', () => {
+    letterSpacingVal.textContent = Number(letterSpacing.value).toFixed(2) + 'em';
+    preview.style.letterSpacing = letterSpacing.value + 'em';
+  });
+  lineHeight.addEventListener('input', () => {
+    lineHeightVal.textContent = Number(lineHeight.value).toFixed(2);
+    preview.style.lineHeight = lineHeight.value;
+  });
+  fontColor.addEventListener('input', () => preview.style.color = fontColor.value);
+
+  // FontFace を使ってローカルファイルを読み込む
+  async function loadFontFromFile(file, familyName) {
+    const arrayBuffer = await file.arrayBuffer();
+    try {
+      const font = new FontFace(familyName, arrayBuffer);
+      // 一部ブラウザは FontFace のコンストラクタに ArrayBuffer を直接受け取れないため、Data URL fallback
+      // まず try してダメなら fallback を使う
+      await font.load();
+      (document.fonts || window.document.fonts).add(font);
+      return true;
+    } catch (e) {
+      // fallback: blob -> objectURL
+      const blob = new Blob([arrayBuffer], { type: file.type || 'font/otf' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const font2 = new FontFace(familyName, `url(${url})`);
+        await font2.load();
+        (document.fonts || window.document.fonts).add(font2);
+        URL.revokeObjectURL(url);
+        return true;
+      } catch (e2) {
+        console.error('Font load failed', e, e2);
+        return false;
+      }
+    }
+  }
+
+  fontFile.addEventListener('change', async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    const suggestedName = f.name.replace(/\.[^.]+$/, '');
+    const family = fontNameInput.value.trim() || suggestedName || 'UserLoadedFont';
+    fontNameInput.value = family;
+    preview.style.fontFamily = `"${family}", var(--preview-font)`;
+
+    const ok = await loadFontFromFile(f, family);
+    if (!ok) {
+      alert('フォントの読み込みに失敗しました。別のブラウザで試すか、ファイルが壊れていないか確認してください。');
+      return;
+    }
+    // フォントが読み込まれたらプレビューを更新
+    preview.style.fontFamily = `"${family}", var(--preview-font)`;
+  });
+
+  // Enterでフォント名を確定（既に読み込んでいる場合）
+  fontNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const family = fontNameInput.value.trim();
+      if (family) preview.style.fontFamily = `"${family}", var(--preview-font)`;
+    }
+  });
+
+  // 初期値の反映
+  fontSize.dispatchEvent(new Event('input'));
+  letterSpacing.dispatchEvent(new Event('input'));
+  lineHeight.dispatchEvent(new Event('input'));
+})();
+</script>
+</body>
+</html>
